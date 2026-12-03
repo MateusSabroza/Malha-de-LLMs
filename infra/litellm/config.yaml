@@ -1,0 +1,123 @@
+model_list:
+  - model_name: ollama-kaggle/qwen3-30b-a3b
+    litellm_params:
+      model: openai/qwen3:30b-a3b
+      api_base: https://kos.sabroza.com.br/v1
+      api_key: "sk-local-noauth"  # Ollama não valida isso; o litellm client exige o campo preenchido
+      extra_headers:
+        CF-Access-Client-Id: os.environ/CF_ACCESS_ID
+        CF-Access-Client-Secret: os.environ/CF_ACCESS_SECRET
+
+  - model_name: openrouter/free
+    litellm_params:
+      model: openrouter/openrouter/free  # router oficial da OpenRouter: escolhe um modelo grátis disponível, já filtrando por capacidade
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: colibri/qwen3-coder-30b-a3b
+    litellm_params:
+      # Renomeado em 2026-12-01: era dois aliases (executor-pc + privado) apontando pro MESMO
+      # backend/modelo — mesclados num só porque os litellm_params eram idênticos (o único
+      # diferencial era o escopo da chave virtual que podia chamar cada um, não o roteamento).
+      # Regra 1 do plano (dado sensível de outro cliente) continua garantida pelo escopo
+      # da chave virtual (só este nome) e por este alias não ter fallback em router_settings.
+      # Fase 4 (2026-11-28): executor local é colibri (Qwen3-Coder-30B-A3B), engine Vulkan.
+      # IP literal (não hostname): "excalibur" NÃO resolve a partir do TrueNAS — getent hosts vazio,
+      # resolv.conf do TrueNAS usa DNS público (Quad9), sem MagicDNS. Usar sempre o IP da malha.
+      model: openai/qwen3-coder-30b-a3b-colibri
+      api_base: http://100.64.0.1:8000/v1
+      api_key: os.environ/COLI_API_KEY
+
+  - model_name: colibri/qwen3-30b-a3b-abliterated
+    litellm_params:
+      # Huihui-Qwen3-30B-A3B abliterated (huihui-ai, importado via `coli import`), servido pelo
+      # MESMO colibri/porta 8000 que colibri/qwen3-coder-30b-a3b — colibri só roda UM modelo por
+      # vez, trocado via `coli stop` + `coli setup --model-dir` + `coli start` (colibri-switch-model.sh).
+      # Esse alias assume que o colibri está com esse modelo carregado no momento da chamada; se
+      # alguém trocar de volta pro Qwen3-Coder-30B, este alias passa a responder com o coder também
+      # (o nome exposto pelo colibri em /v1/models é fixo por família de arquitetura, não pelo
+      # conteúdo real — ver family_registry.py; não dá pra distinguir pelo "model" da resposta).
+      # SEM tool calling: testado e a chamada vem como texto dentro de content, não como tool_calls
+      # (não serve como executor, só para geração de texto livre — ex.: análise do Osiris).
+      # timeout alto (o default do litellm é curto demais): esse modelo mediu ~6-7 tok/s nesse hardware
+      # (87.9s pra 552 tokens de resposta), e o prompt do Osiris (system prompt grande + contexto) empurra
+      # ainda mais — sem isso o gateway dá timeout ("Timed out waiting for the inference engine") antes
+      # do colibri terminar, devolve 429, e o SDK do cliente tenta de novo, piorando a demora percebida.
+      model: openai/qwen3-coder-30b-a3b-colibri
+      api_base: http://100.64.0.1:8000/v1
+      api_key: os.environ/COLI_API_KEY
+      timeout: 900
+
+  - model_name: colibri/qwen3.6-35b-a3b
+    litellm_params:
+      # Qwen3.6-35B-A3B oficial (Apache 2.0), container pré-convertido int4-gs64 da
+      # Kreuzzelg (~23GB), mesmo backend colibri (porta 8000) — um modelo por vez.
+      # Tool calling nativo confirmado (tool_calls preenchido, protocolo <tool_call> do
+      # próprio Qwen3.6 traduzido pelo gateway do colibri). Geração mais nova que o
+      # colibri/qwen3-coder-30b-a3b, mas MESMA classe de parâmetros ativos (A3B, ~3B) —
+      # não é mais rápido, é mais capaz. Hardware (8GB VRAM) segue sendo o teto de velocidade.
+      model: openai/qwen3.6-colibri
+      api_base: http://100.64.0.1:8000/v1
+      api_key: os.environ/COLI_API_KEY
+      timeout: 900
+
+  - model_name: ollama-pc/dolphin-mixtral-8x7b
+    litellm_params:
+      # Ollama nativo rodando no PC (excalibur), fora do colibri — serve os modelos "clássicos"
+      # já baixados aqui (não precisa do colibri pra nada). OLLAMA_HOST configurado via
+      # systemd override (/etc/systemd/system/ollama.service.d/override.conf) pra escutar em
+      # 100.64.0.1:11434 em vez de só localhost — sem autenticação própria (diferente do
+      # colibri, que recusa bind fora de localhost sem COLI_API_KEY). A malha Headscale é o
+      # único perímetro de proteção aqui (2026-12-02, decisão: não adicionar firewall extra).
+      model: openai/dolphin-mixtral:8x7b
+      api_base: http://100.64.0.1:11434/v1
+      api_key: "sk-local-noauth"
+
+  - model_name: ollama-pc/deepseek-coder-v2-16b
+    litellm_params:
+      model: openai/deepseek-coder-v2:16b
+      api_base: http://100.64.0.1:11434/v1
+      api_key: "sk-local-noauth"
+
+  - model_name: ollama-pc/gemma2-9b
+    litellm_params:
+      model: openai/gemma2:9b
+      api_base: http://100.64.0.1:11434/v1
+      api_key: "sk-local-noauth"
+
+  - model_name: ollama-pc/llama3.1-8b
+    litellm_params:
+      model: openai/llama3.1:8b
+      api_base: http://100.64.0.1:11434/v1
+      api_key: "sk-local-noauth"
+
+  # - model_name: orquestrador
+  #   litellm_params:
+  #     # Decisão tomada (2026-11-21): orquestrador vai ser LOCAL (Qwen3.6-35B-A3B no PC, excalibur),
+  #     # esperando os 64GB de RAM chegarem — depende da Fase 4, não é um provedor de API pago.
+  #     # Comentado de propósito: um model_list com provider desconhecido pode falhar a validação do
+  #     # LiteLLM na subida e derrubar o gateway. Descomentar só quando o Qwen3.6-35B-A3B estiver
+  #     # baixado — usar o MESMO backend colibri de colibri/qwen3-coder-30b-a3b (porta 8000), não um
+  #     # llama-server separado: colibri já serve múltiplos modelos trocando via `coli setup --model`.
+  #     model: openai/qwen3.6-35b-a3b-colibri
+  #     api_base: http://100.64.0.1:8000/v1
+  #     api_key: os.environ/COLI_API_KEY
+
+# TODO (plano em ~/malha-llms/CLAUDE.md):
+# - orquestrador: decisão em aberto sobre qual modelo colibri rodar pra esse papel (Fase 4 do PC já pronta)
+
+router_settings:
+  # Fallbacks removidos (2026-12-02, pedido do usuário) — nenhum alias cai em outro
+  # mais. Kaggle dormindo = erro direto no cliente (o kaggle-waker ainda acorda sob
+  # demanda via callback de falha, que não depende de fallback configurado).
+  allowed_fails: 1
+  cooldown_time: 120
+
+general_settings:
+  store_model_in_db: true
+  store_prompts_in_spend_logs: true
+
+litellm_settings:
+  # Acorda o Kaggle sob demanda: ver kaggle_waker_callback.py (mesmo diretório,
+  # montado junto do config.yaml no volume litellm_config) e o sidecar kaggle-waker
+  # no compose (~/malha-llms/litellm/build_compose_payload.py).
+  callbacks: ["kaggle_waker_callback.kaggle_waker_logger"]
